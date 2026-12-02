@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>OxyOstGram API — требования плагина</title>
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--text:#1b1f2a;--muted:#5d6577;--accent:#3d6bff;--line:#e3e6ee;--code:#eef1f8;--ok:#1a9d5a;--post:#d9822b}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1218;--card:#181c25;--text:#e8ebf2;--muted:#9aa3b5;--accent:#7c9bff;--line:#272d3a;--code:#212735;--ok:#4cd08a;--post:#f0a45a}}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+main{max-width:860px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:1.6rem;margin:8px 0 4px}
+h2{font-size:1.2rem;margin:32px 0 10px}
+p{margin:8px 0}
+.muted{color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:12px 0}
+code{background:var(--code);padding:1px 6px;border-radius:6px;font:0.88em ui-monospace,Menlo,Consolas,monospace;word-break:break-word}
+pre{background:var(--code);padding:12px;border-radius:10px;overflow-x:auto;font:0.85em ui-monospace,Menlo,Consolas,monospace;margin:8px 0}
+.ep{border-top:1px solid var(--line);padding:12px 0}
+.ep:first-of-type{border-top:0}
+.m{display:inline-block;font:700 0.75rem ui-monospace,monospace;padding:2px 8px;border-radius:6px;margin-right:6px;color:#fff;background:var(--ok)}
+.m.post{background:var(--post)}
+.path{font:600 0.95rem ui-monospace,Menlo,Consolas,monospace;word-break:break-all}
+.row{font-size:0.92rem;margin:4px 0}
+.row b{color:var(--muted);font-weight:600}
+ul{padding-left:20px;margin:6px 0}
+li{margin:3px 0}
+.warn{border-left:4px solid var(--post)}
+.tag{display:inline-block;font-size:0.75rem;padding:1px 8px;border-radius:99px;border:1px solid var(--line);color:var(--muted);margin-left:6px}
+</style>
+</head>
+<body>
+<main>
+<h1>OxyOstGram — что нужно серверу</h1>
+<p class="muted">Версия плагина 5.54.0-cozy. Здесь описано всё, что плагин ждёт от внешнего сервера: проверка лицензии, глобальный кошелёк с играми и реестр оформления профилей.</p>
+
+<h2>Общие правила</h2>
+<div class="card">
+<ul>
+<li>Формат: JSON, кодировка UTF-8. Базовый адрес задаётся в плагине константой <code>SERVER_URL</code>, без слэша в конце.</li>
+<li>Ответ всегда объект с полем <code>ok</code> (true/false). При ошибке: <code>{"ok":false,"error":"CODE","detail":"текст"}</code>. Статус HTTP 4xx тоже должен нести такой JSON.</li>
+<li>В каждый POST плагин сам добавляет поле <code>key</code> — лицензионный ключ владельца этого Telegram ID. Сервер должен проверять, что ключ существует и привязан к этому ID.</li>
+<li>Таймауты плагина: 15 секунд (кошелёк, игры), 20–30 секунд (реестры). Бесплатный план Render «засыпает», и первый запрос после простоя может не уложиться, поэтому нужен пинг или платный план.</li>
+<li>Баланс — виртуальные «монеты», хранятся на сервере по <code>telegram_id</code>.</li>
+</ul>
+</div>
+
+<h2>1. Лицензия <span class="tag">GET</span></h2>
+<div class="card">
+<p>Плагин скачивает по <code>LICENSE_URL</code> простой список ключей и сверяет каждые 5 минут. Ключа нет в списке — лицензия отзывается.</p>
+<ul>
+<li>Ответ: <code>text/plain</code>, один ключ в строке (допустимы комментарии после <code>#</code>) или JSON-массив строк.</li>
+<li>Ключи сравниваются в верхнем регистре. HTML-ответ плагин считает ошибкой.</li>
+</ul>
+<p class="row"><b>Пример:</b> <code>GET /licenses.txt</code></p>
+<pre>OXY-AAAA-1111
+OXY-BBBB-2222  # комментарий</pre>
+</div>
+
+<h2>2. Кошелёк</h2>
+<div class="card">
+<div class="ep"><span class="m">GET</span><span class="path">/balance/{telegram_id}</span>
+<div class="row"><b>Ответ:</b> <code>{"ok":true,"coins":0}</code></div></div>
+
+<div class="ep"><span class="m post">POST</span><span class="path">/daily/{telegram_id}</span>
+<div class="row"><b>Тело:</b> <code>{"key":"..."}</code></div>
+<div class="row"><b>Успех:</b> <code>{"ok":true,"reward":100,"coins":350,"cooldown_seconds":10800}</code></div>
+<div class="row"><b>Рано:</b> <code>{"ok":false,"detail":{"retry_after_seconds":5400}}</code></div></div>
+
+<div class="ep"><span class="m">GET</span><span class="path">/top?limit=10</span>
+<div class="row"><b>Ответ:</b> <code>{"ok":true,"top":[{"rank":1,"telegram_id":"123","coins":999}]}</code></div></div>
+
+<div class="ep"><span class="m">GET</span><span class="path">/profile/{telegram_id}</span>
+<div class="row"><b>Ответ:</b> <code>{"ok":true,"coins":350,"rank":4}</code> (rank может быть null)</div></div>
+
+<div class="ep"><span class="m post">POST</span><span class="path">/transfer</span>
+<div class="row"><b>Тело:</b> <code>{"sender_id":"1","recipient_id":"2","amount":50,"key":"..."}</code></div>
+<div class="row"><b>Успех:</b> <code>{"ok":true,"sender_balance":300}</code></div>
+<div class="row"><b>Ошибки:</b> detail со строкой <code>Insufficient balance</code> или <code>same account</code>. Сумма от 1 до 1 000 000 000.</div></div>
+</div>
+
+<h2>3. Игры</h2>
+<div class="card">
+<p class="muted">Ставка от 1 до 150 000 000 000. Результат определяет сервер, а не клиент.</p>
+
+<div class="ep"><span class="m post">POST</span><span class="path">/game/{fut|bas|casino}</span>
+<div class="row"><b>Тело:</b> <code>{"telegram_id":"1","amount":10,"key":"..."}</code></div>
+<div class="row"><b>Ответ:</b> <code>{"ok":true,"outcome":"goal","bet":10,"payout":20,"net":10,"coins":360}</code></div>
+<div class="row"><b>outcome:</b> fut — <code>goal</code>/<code>miss</code>; bas — <code>score</code>/<code>rim</code>; casino — <code>jackpot</code>/<code>win</code>/<code>loss</code>.</div>
+<div class="row"><b>Нехватка монет:</b> <code>{"ok":false,"detail":"Insufficient balance","coins":5}</code></div></div>
+
+<div class="ep"><span class="m post">POST</span><span class="path">/roulette</span>
+<div class="row"><b>Тело:</b> <code>{"telegram_id":"1","amount":100,"choice":"red","key":"..."}</code> (choice: red, black или 0–36)</div>
+<div class="row"><b>Ответ:</b> <code>{"ok":true,"number":17,"color":"black","won":false,"multiplier":0,"payout":0,"net":-100,"coins":250}</code></div></div>
+
+<div class="ep"><span class="m post">POST</span><span class="path">/game/start</span>
+<div class="row"><b>Тело:</b> <code>{"telegram_id":"1","amount":100,"game":"mines|tower|roc","key":"..."}</code></div>
+<div class="row"><b>Ответ:</b> <code>{"ok":true}</code> — ставка списана, раунд открыт.</div></div>
+
+<div class="ep"><span class="m post">POST</span><span class="path">/game/step/{game}?telegram_id=1</span>
+<div class="row"><b>Успешный шаг:</b> <code>{"ok":true,"multiplier":1.5,"cashout":150}</code></div>
+<div class="row"><b>Проигрыш:</b> <code>{"ok":true,"outcome":"loss","bet":100,"coins":250}</code></div>
+<div class="row"><b>Нет раунда:</b> <code>{"ok":false,"detail":"Раунд не найден"}</code></div></div>
+
+<div class="ep"><span class="m post">POST</span><span class="path">/game/cashout/{game}?telegram_id=1</span>
+<div class="row"><b>Ответ:</b> <code>{"ok":true,"outcome":"cashout","multiplier":1.5,"payout":150,"net":50,"coins":400}</code></div></div>
+</div>
+
+<h2>4. Реестр оформления профилей</h2>
+<div class="card">
+<p class="muted">Плагин публикует «видимый» (оформительский) номер и юзернеймы пользователя и подтягивает такие же данные других. Реальные номера не передаются.</p>
+
+<div class="ep"><span class="m post">POST</span><span class="path">/peer/sync</span>
+<div class="row"><b>Тело:</b> <code>{"telegram_id":"1","key":"...","phone":"88800000000","usernames":["name1"]}</code></div>
+<div class="row"><b>Ответ:</b> <code>{"ok":true}</code>. Запись заменяется целиком, до 10 юзернеймов, номер до 15 цифр.</div></div>
+
+<div class="ep"><span class="m post">POST</span><span class="path">/peer/lookup</span>
+<div class="row"><b>Тело:</b> <code>{"telegram_id":"1","key":"...","targets":[]}</code> (пустой список = весь реестр)</div>
+<div class="row"><b>Ответ:</b> <code>{"ok":true,"peers":{"2":{"phone":"888...","usernames":["a"]}}}</code></div></div>
+</div>
+
+<h2>Что менять в плагине</h2>
+<div class="card warn">
+<p>Сейчас обе константы в <code>src/core.py</code> (строки 1727 и 1729) указывают на текстовые файлы GitHub, а не на API. Для своего сервера нужно заменить:</p>
+<pre>SERVER_URL  = "https://ВАШ-СЕРВИС.onrender.com"
+LICENSE_URL = "https://ВАШ-СЕРВИС.onrender.com/licenses.txt"</pre>
+<p>Раздел NFT (<code>/nft/*</code>) в этой версии отключён на стороне плагина, серверу он не нужен.</p>
+</div>
+</main>
+</body>
+</html>

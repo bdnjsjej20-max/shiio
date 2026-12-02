@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: oxyostgram-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: ADMIN_TOKEN
+        generateValue: true
+      - key: LICENSES
+        value: OXY-TEST-0001
+      - key: BOT_TOKEN
+        sync: false
+      - key: KEY_TTL_HOURS
+        value: "24"
+      - key: INACTIVE_DAYS
+        value: "30"
+      - key: PYTHON_VERSION
+        value: 3.11.9
