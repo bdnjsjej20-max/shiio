@@ -121,7 +121,7 @@ async def ident(r, field="telegram_id", uid=None):
 
 
 # ───────── лицензия ─────────
-@app.get("/licenses.txt", response_class=PlainTextResponse)
+@app.api_route("/licenses.txt", methods=["GET", "HEAD"], response_class=PlainTextResponse)
 def licenses():
     with lock:
         return "\n".join(x[0] for x in db.execute("select key from licenses order by key"))
@@ -324,12 +324,12 @@ async def admin_coins(r: Request, x_admin_token: str = Header(None)):
         return {"ok": True, "coins": coins(u)}
 
 
-@app.get("/health")
+@app.api_route("/health", methods=["GET", "HEAD"])
 def health():
     return {"ok": True}
 
 
-@app.get("/")
+@app.api_route("/", methods=["GET", "HEAD"])
 def index():
     return FileResponse(os.path.join(os.path.dirname(__file__), "index.html"))
 
